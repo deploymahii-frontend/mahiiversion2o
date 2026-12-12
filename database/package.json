@@ -1,0 +1,24 @@
+{
+  "name": "@mahii/database",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "seed:dev": "tsx src/seed/devSeed.ts",
+    "create:admin": "tsx src/seed/createAdmin.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mahii/shared": "*",
+    "dotenv": "^16.4.7",
+    "mongoose": "^8.9.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

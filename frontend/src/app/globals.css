@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --mahii-bg: #eaf0fa;
+    --mahii-surface: #ffffff;
+    --mahii-navy: #132247;
+    --mahii-text: #101828;
+    --mahii-muted: #475467;
+    --mahii-border: #e2e8f0;
+  }
+
+  .dark {
+    --mahii-bg: #081028;
+    --mahii-surface: #0b1739;
+    --mahii-navy: #132247;
+    --mahii-text: #f8fafc;
+    --mahii-muted: #94a3b8;
+    --mahii-border: #1e293b;
+  }
+
+  body {
+    background-color: var(--mahii-bg);
+    color: var(--mahii-text);
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+}
