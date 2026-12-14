@@ -12,7 +12,9 @@ import {
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { bookingsRouter } from './modules/bookings/bookings.routes';
 import { deliveryRouter } from './modules/delivery/delivery.routes';
+import { dineInRequestsRouter } from './modules/dineInRequests/dineInRequests.routes';
 import { healthRouter } from './modules/health/health.routes';
+import { momentsRouter } from './modules/moments/moments.routes';
 import { ordersRouter } from './modules/orders/orders.routes';
 import { partnersRouter } from './modules/partners/partners.routes';
 import { reviewsRouter } from './modules/reviews/reviews.routes';
@@ -34,7 +36,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
       credentials: true,
     })
   );
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '4mb' }));
   app.use(cookieParser());
 
   app.use('/api/v1/health', healthRouter);
@@ -42,6 +44,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/users', usersRouter);
   app.use('/api/v1/shops', shopsRouter);
   app.use('/api/v1/bookings', bookingsRouter);
+  app.use('/api/v1/dine-in-requests', dineInRequestsRouter);
+  app.use('/api/v1/moments', momentsRouter);
   app.use('/api/v1/orders', ordersRouter);
   app.use('/api/v1/reviews', reviewsRouter);
   app.use('/api/v1/delivery', deliveryRouter);

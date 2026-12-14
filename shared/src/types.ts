@@ -52,6 +52,13 @@ export enum BookingApprovalMode {
   AUTOMATIC = 'automatic',
 }
 
+export enum DineInRequestStatus {
+  PENDING_APPROVAL = 'pending_approval',
+  APPROVED = 'approved',
+  COMPLETED = 'completed',
+  REJECTED = 'rejected',
+}
+
 export enum OrderStatus {
   PENDING_PAYMENT = 'pending_payment',
   NEW = 'new',

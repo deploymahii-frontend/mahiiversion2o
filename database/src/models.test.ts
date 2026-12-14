@@ -4,6 +4,7 @@ import {
   BookingApprovalMode,
   BusinessCategory,
   DietaryType,
+  DineInRequestStatus,
   FulfillmentType,
   OrderStatus,
   ShopVerificationStatus,
@@ -14,11 +15,13 @@ import {
   DailyMenuModel,
   DeliveryAssignmentModel,
   DeliveryPartnerModel,
+  DineInRequestModel,
   DineInSessionModel,
   HotelAnalyticsEventModel,
   HotelBookingModel,
   HotelSettingsModel,
   HotelTableModel,
+  MomentModel,
   OrderModel,
   ProductModel,
   ReviewModel,
@@ -222,5 +225,41 @@ describe('@mahii/database Mongoose schema validation', () => {
       earningPaise: 2500,
     });
     expect(assign.validateSync()).toBeUndefined();
+
+    const dineInReq = new DineInRequestModel({
+      requestRef: 'TBL-2026-100001',
+      trackingToken: 'trk-secret-123',
+      shopId,
+      customerName: 'Sneha Kulkarni',
+      tableNumber: 't05',
+      items: [
+        {
+          productId: new mongoose.Types.ObjectId(),
+          nameSnapshot: 'Paneer Tikka',
+          dietaryType: DietaryType.VEG,
+          unitPricePaise: 22000,
+          quantity: 2,
+          lineTotalPaise: 44000,
+        },
+      ],
+      totalDishCount: 2,
+      totalPaise: 44000,
+      specialRequirements: 'Less spicy, 2 extra bowls',
+    });
+    expect(dineInReq.tableNumber).toBe('T05');
+    expect(dineInReq.status).toBe(DineInRequestStatus.PENDING_APPROVAL);
+    expect(dineInReq.validateSync()).toBeUndefined();
+
+    const moment = new MomentModel({
+      authorUserId: customerId,
+      authorName: 'Sneha Kulkarni',
+      authorCity: 'Kolhapur',
+      imageUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      caption: 'Authentic Kolhapuri Misal at breakfast!',
+      locationTag: 'Kolhapur Hub',
+    });
+    expect(moment.likesCount).toBe(0);
+    expect(moment.commentsCount).toBe(0);
+    expect(moment.validateSync()).toBeUndefined();
   });
 });

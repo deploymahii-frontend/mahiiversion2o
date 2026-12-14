@@ -61,3 +61,19 @@ Establish the company-grade technical, architectural, and product foundation for
 ### Sprint 7–8 — QA, Security & Pilot Launch (P0)
 - **S7-01 (P0):** Playwright E2E suite & OWASP/RBAC security audit.
 - **S8-01 (P0):** Production deployment (`mahii.in` SSL/DNS), Sentry monitoring, Atlas backups, pilot onboarding.
+
+---
+
+## Feature Epic: Walk-In Dine-In Guest Ordering & Mobile Owner Approval Flow (Implemented)
+
+**Sprint Goal:** Enable customers on `mahii.in` to search their favourite hotel, view its exact location & map directions, open the hotel page to view the menu **first**, select dishes with counts/prices/table number/other requirements under a single person's name (**without registration**), view a loading modal followed by live **"Shop Owner Approval is Pending"** -> **"Approved"** -> **"Completed"** tracking, and manage every entry from a **simple, mobile-friendly Shop Owner Dashboard**.
+
+| ID | User Story / Task | Priority | Points | Acceptance Criteria | Status |
+| --- | --- | --- | --- | --- | --- |
+| **US-DINE-01** | Search Hotel & View Location on `mahii.in` | P0 | 3 | Search filters hotels on `/` & `/hotels`; each card shows full street/area/city/pincode location and clickable Google Maps directions link. | Done |
+| **US-DINE-02** | `DineInRequest` Schema & Shared Status Enum | P0 | 5 | `DineInRequestStatus` (`pending_approval`, `approved`, `completed`, `rejected`) in `@mahii/shared` and `DineInRequestModel` in `@mahii/database` supporting guest orders without `User` registration. | Done |
+| **US-DINE-03** | Guest Order Submission & Live Status Polling APIs | P0 | 5 | `POST /api/v1/dine-in-requests` computes integer-paise totals server-side and returns `trackingToken`; `GET /api/v1/dine-in-requests/track/:requestRef` returns live owner decision. | Done |
+| **US-DINE-04** | Menu-First Hotel Page & Loading / Pending / Approved UI | P0 | 8 | `/hotels/[slug]` displays Hotel Menu first, dish quantity steppers, live dish count & total price, table number selector/input, single-person name (no registration), special requirements, loading modal on Book click, and auto-polling status tracker. | Done |
+| **US-DINE-05** | Mobile-Friendly Shop Owner Live Counter Dashboard | P0 | 8 | `/partner` opens to `Live Table Orders` with 5s auto-sync, filter pills, complete customer/dish/table/requirement cards, and one-tap mobile `Approve`, `Complete Order`, and `Reject` buttons. | Done |
+| **US-DINE-06** | Automated Tests & Agile Documentation | P0 | 3 | Vitest schema + Supertest API tests added and passing alongside `build` and `lint`. | Done |
+| **US-MOM-01** | Left Sidebar Cleanup & Mahii Moment Instagram Feed | P0 | 5 | Left sidebar limited to `Home`, `Explore`, `Mahii Moment`, `About`, `Contact Us`; signed-in users can upload photos, like, and comment (no follow) on `/moments` and Homepage (`/`). | Done |

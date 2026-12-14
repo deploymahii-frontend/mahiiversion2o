@@ -2,13 +2,14 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Building2, Clock, MapPin, Search, ShieldCheck, Utensils } from 'lucide-react';
+import { Building2, Clock, ExternalLink, MapPin, Search, ShieldCheck, Utensils } from 'lucide-react';
 import { Footer } from '@/components/layout/Footer';
 import { Navbar } from '@/components/layout/Navbar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { apiFetch } from '@/lib/api';
+import { getHotelMapUrl } from '@/lib/maps';
 
 interface LiveHotel {
   _id: string;
@@ -16,9 +17,13 @@ interface LiveHotel {
   slug: string;
   description?: string;
   address: {
+    line1?: string;
     area: string;
     city: string;
     pincode: string;
+  };
+  geo?: {
+    coordinates?: [number, number];
   };
   priceTier?: string;
   cuisineTypes?: string[];
@@ -155,10 +160,21 @@ export default function HotelsDiscoveryPage() {
                     </div>
 
                     <div className="mt-4 space-y-1.5">
-                      <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                        <MapPin className="h-3.5 w-3.5 text-brand-orange" />
-                        {hotel.address.area}, {hotel.address.city} — {hotel.address.pincode}
+                      <p className="flex items-start gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-orange" />
+                        <span>
+                          {hotel.address.line1 ? `${hotel.address.line1}, ` : ''}
+                          {hotel.address.area}, {hotel.address.city} — {hotel.address.pincode}
+                        </span>
                       </p>
+                      <a
+                        href={getHotelMapUrl(hotel)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 pl-5 text-[11px] font-bold text-brand-orange hover:underline"
+                      >
+                        Show Hotel Location on Map <ExternalLink className="h-3 w-3" />
+                      </a>
                       <p className="flex items-center gap-1.5 text-xs text-slate-500">
                         <Clock className="h-3.5 w-3.5 text-brand-orange" />
                         {hotel.operatingHoursSummary ?? '10:00 AM - 10:30 PM'}
@@ -198,7 +214,7 @@ export default function HotelsDiscoveryPage() {
                       </span>
                       <Link href={`/hotels/${hotel.slug}`}>
                         <Button size="sm" className="rounded-full">
-                          View Hotel Details
+                          View Menu &amp; Book
                         </Button>
                       </Link>
                     </div>

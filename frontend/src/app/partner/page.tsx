@@ -3,17 +3,24 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   CalendarDays,
+  Check,
+  CheckCircle2,
+  Clock,
+  PhoneCall,
   Plus,
+  RefreshCw,
   ShieldAlert,
   ShoppingBag,
   Table2,
   Utensils,
+  XCircle,
 } from 'lucide-react';
 import {
   BookingApprovalMode,
   BookingStatus,
   BusinessCategory,
   DietaryType,
+  DineInRequestStatus,
   formatINR,
   FulfillmentType,
   OrderStatus,
@@ -75,6 +82,36 @@ interface PartnerOrder {
   items: Array<{ nameSnapshot: string; quantity: number; lineTotalPaise: number }>;
 }
 
+interface PartnerDineInRequest {
+  _id: string;
+  requestRef: string;
+  customerName: string;
+  customerPhone?: string;
+  tableNumber: string;
+  totalDishCount: number;
+  totalPaise: number;
+  specialRequirements?: string;
+  status: DineInRequestStatus;
+  rejectionReason?: string;
+  createdAt: string;
+  approvedAt?: string;
+  completedAt?: string;
+  items: Array<{
+    nameSnapshot: string;
+    unitPricePaise: number;
+    quantity: number;
+    lineTotalPaise: number;
+  }>;
+}
+
+interface DineInRequestCounts {
+  pendingApproval: number;
+  approved: number;
+  completed: number;
+  rejected: number;
+  total: number;
+}
+
 interface PartnerShop {
   _id: string;
   name: string;
@@ -131,6 +168,19 @@ export default function BusinessPartnerPortalPage() {
   const [products, setProducts] = useState<PartnerProduct[]>([]);
   const [bookings, setBookings] = useState<PartnerBooking[]>([]);
   const [orders, setOrders] = useState<PartnerOrder[]>([]);
+  const [dineInRequests, setDineInRequests] = useState<PartnerDineInRequest[]>([]);
+  const [dineInCounts, setDineInCounts] = useState<DineInRequestCounts>({
+    pendingApproval: 0,
+    approved: 0,
+    completed: 0,
+    rejected: 0,
+    total: 0,
+  });
+  const [requestStatusFilter, setRequestStatusFilter] = useState<string>('all');
+  const [requestRejectId, setRequestRejectId] = useState<string | null>(null);
+  const [requestRejectReason, setRequestRejectReason] = useState<Record<string, string>>({});
+  const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
+  const [refreshingLive, setRefreshingLive] = useState(false);
   const [analytics, setAnalytics] = useState<PartnerAnalytics | null>(null);
   const [dailyMenus, setDailyMenus] = useState<
     Array<{
@@ -158,8 +208,16 @@ export default function BusinessPartnerPortalPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'bookings' | 'orders' | 'menu' | 'daily_menu' | 'hotel' | 'analytics' | 'register'
-  >('overview');
+    | 'live_desk'
+    | 'overview'
+    | 'bookings'
+    | 'orders'
+    | 'menu'
+    | 'daily_menu'
+    | 'hotel'
+    | 'analytics'
+    | 'register'
+  >('live_desk');
 
   // Business / Hotel Registration Form State
   const [regName, setRegName] = useState('');
@@ -216,7 +274,7 @@ export default function BusinessPartnerPortalPage() {
     async (shopId: string) => {
       if (!accessToken) return;
       const orderQs = orderTypeFilter ? `?orderType=${encodeURIComponent(orderTypeFilter)}` : '';
-      const [prodRes, bookRes, ordRes, anaRes, dmRes] = await Promise.all([
+      const [prodRes, bookRes, ordRes, walkInRes, anaRes, dmRes] = await Promise.all([
         apiFetch<{ products: PartnerProduct[] }>(`/partners/shops/${shopId}/products`, {
           token: accessToken,
         }),
@@ -226,6 +284,10 @@ export default function BusinessPartnerPortalPage() {
         apiFetch<{ orders: PartnerOrder[] }>(`/partners/shops/${shopId}/orders${orderQs}`, {
           token: accessToken,
         }),
+        apiFetch<{ requests: PartnerDineInRequest[]; counts: DineInRequestCounts }>(
+          `/partners/shops/${shopId}/dine-in-requests`,
+          { token: accessToken }
+        ),
         apiFetch<PartnerAnalytics>(`/partners/shops/${shopId}/analytics`, {
           token: accessToken,
         }),
@@ -236,6 +298,10 @@ export default function BusinessPartnerPortalPage() {
       if (prodRes.success && prodRes.data) setProducts(prodRes.data.products);
       if (bookRes.success && bookRes.data) setBookings(bookRes.data.bookings);
       if (ordRes.success && ordRes.data) setOrders(ordRes.data.orders);
+      if (walkInRes.success && walkInRes.data) {
+        setDineInRequests(walkInRes.data.requests ?? []);
+        if (walkInRes.data.counts) setDineInCounts(walkInRes.data.counts);
+      }
       if (anaRes.success && anaRes.data) setAnalytics(anaRes.data);
       if (dmRes.success && dmRes.data) setDailyMenus(dmRes.data.dailyMenus ?? []);
     },
@@ -251,6 +317,25 @@ export default function BusinessPartnerPortalPage() {
       loadShopOperations(selectedShopId);
     }
   }, [selectedShopId, loadShopOperations]);
+
+  // Auto-refresh live table orders every 5 seconds so new customer requests appear automatically
+  useEffect(() => {
+    if (!selectedShopId || !accessToken) return;
+    const timer = setInterval(() => {
+      apiFetch<{ requests: PartnerDineInRequest[]; counts: DineInRequestCounts }>(
+        `/partners/shops/${selectedShopId}/dine-in-requests`,
+        { token: accessToken }
+      )
+        .then((res) => {
+          if (res.success && res.data) {
+            setDineInRequests(res.data.requests ?? []);
+            if (res.data.counts) setDineInCounts(res.data.counts);
+          }
+        })
+        .catch(() => {});
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [selectedShopId, accessToken]);
 
   const currentShop = shops.find((s) => s._id === selectedShopId) ?? null;
   const isHotelType =
@@ -470,19 +555,73 @@ export default function BusinessPartnerPortalPage() {
     await loadShopOperations(currentShop._id);
   };
 
+  const handleDineInRequestAction = async (
+    requestId: string,
+    action: 'approve' | 'complete' | 'reject'
+  ) => {
+    if (!accessToken || !currentShop) return;
+    setError(null);
+    setFeedback(null);
+    setBusyRequestId(requestId);
+    try {
+      const res = await apiFetch(
+        `/partners/shops/${currentShop._id}/dine-in-requests/${requestId}`,
+        {
+          method: 'PATCH',
+          token: accessToken,
+          body: JSON.stringify({
+            action,
+            ...(action === 'reject' && requestRejectReason[requestId]?.trim()
+              ? { rejectionReason: requestRejectReason[requestId].trim() }
+              : {}),
+          }),
+        }
+      );
+      if (!res.success) {
+        setError(res.message);
+        return;
+      }
+      setRequestRejectId(null);
+      setFeedback(res.message);
+      await loadShopOperations(currentShop._id);
+    } finally {
+      setBusyRequestId(null);
+    }
+  };
+
+  const handleManualRefresh = async () => {
+    if (!currentShop) return;
+    setRefreshingLive(true);
+    try {
+      await loadShopOperations(currentShop._id);
+    } finally {
+      setRefreshingLive(false);
+    }
+  };
+
+  const filteredDineInRequests = dineInRequests.filter((r) =>
+    requestStatusFilter === 'all' ? true : r.status === requestStatusFilter
+  );
+
   const pendingBookingsCount = bookings.filter((b) => b.status === BookingStatus.PENDING).length;
   const activeOrdersCount = orders.filter(
     (o) => o.orderStatus !== OrderStatus.COMPLETED && o.orderStatus !== OrderStatus.CANCELLED
   ).length;
 
   const PARTNER_NAV = [
-    { label: 'Dashboard', href: '/partner', active: activeTab === 'overview' },
+    {
+      label: 'Live Table Orders',
+      href: '/partner',
+      active: activeTab === 'live_desk',
+      badge: `${dineInCounts.pendingApproval} pending`,
+    },
+    { label: 'Dashboard Overview', href: '/partner', active: activeTab === 'overview' },
     { label: 'Orders Queue', href: '/partner', badge: `${orders.length}` },
     { label: 'Menu & Pricing', href: '/partner', badge: `${products.length}` },
     ...(isHotelType
       ? [
           {
-            label: 'Booking Management',
+            label: 'Advance Bookings',
             href: '/partner',
             badge: `${pendingBookingsCount} pending`,
           },
@@ -497,18 +636,31 @@ export default function BusinessPartnerPortalPage() {
 
   return (
     <PortalShell
-      portalTitle="Business Partner Portal"
-      portalSubtitle="Unified dashboard for Hotels, Mess Services & Food Shops"
+      portalTitle="Shop Owner Dashboard"
+      portalSubtitle="Simple mobile-friendly counter for table orders, approvals & menu"
       allowedRoles={[UserRole.BUSINESS_PARTNER, UserRole.ADMIN, UserRole.SUPER_ADMIN]}
       navItems={PARTNER_NAV}
     >
-      {/* Top Action Tabs */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
+      {/* Top Action Tabs (Horizontally Scrollable on Mobile) */}
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex gap-2 overflow-x-auto pb-1.5">
+          {currentShop && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('live_desk')}
+              className={`shrink-0 rounded-full px-4 py-2.5 text-xs font-extrabold transition ${
+                activeTab === 'live_desk'
+                  ? 'bg-brand-orange text-white shadow-md'
+                  : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-brand-navy dark:text-slate-200'
+              }`}
+            >
+              Live Table Orders ({dineInCounts.pendingApproval} Pending)
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setActiveTab('overview')}
-            className={`rounded-full px-4 py-2 text-xs font-bold ${
+            className={`shrink-0 rounded-full px-4 py-2.5 text-xs font-bold ${
               activeTab === 'overview'
                 ? 'bg-[#132247] text-white'
                 : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-brand-navy dark:text-slate-200'
@@ -520,7 +672,7 @@ export default function BusinessPartnerPortalPage() {
             <button
               type="button"
               onClick={() => setActiveTab('daily_menu')}
-              className={`rounded-full px-4 py-2 text-xs font-bold ${
+              className={`shrink-0 rounded-full px-4 py-2.5 text-xs font-bold ${
                 activeTab === 'daily_menu'
                   ? 'bg-[#132247] text-white'
                   : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-brand-navy dark:text-slate-200'
@@ -533,20 +685,20 @@ export default function BusinessPartnerPortalPage() {
             <button
               type="button"
               onClick={() => setActiveTab('bookings')}
-              className={`rounded-full px-4 py-2 text-xs font-bold ${
+              className={`shrink-0 rounded-full px-4 py-2.5 text-xs font-bold ${
                 activeTab === 'bookings'
                   ? 'bg-[#132247] text-white'
                   : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-brand-navy dark:text-slate-200'
               }`}
             >
-              Bookings ({bookings.length})
+              Advance Bookings ({bookings.length})
             </button>
           )}
           {currentShop && (
             <button
               type="button"
               onClick={() => setActiveTab('orders')}
-              className={`rounded-full px-4 py-2 text-xs font-bold ${
+              className={`shrink-0 rounded-full px-4 py-2.5 text-xs font-bold ${
                 activeTab === 'orders'
                   ? 'bg-[#132247] text-white'
                   : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-brand-navy dark:text-slate-200'
@@ -559,7 +711,7 @@ export default function BusinessPartnerPortalPage() {
             <button
               type="button"
               onClick={() => setActiveTab('menu')}
-              className={`rounded-full px-4 py-2 text-xs font-bold ${
+              className={`shrink-0 rounded-full px-4 py-2.5 text-xs font-bold ${
                 activeTab === 'menu'
                   ? 'bg-[#132247] text-white'
                   : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-brand-navy dark:text-slate-200'
@@ -568,55 +720,42 @@ export default function BusinessPartnerPortalPage() {
               Menu ({products.length})
             </button>
           )}
-          {currentShop && isMessType && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('daily_menu')}
-              className={`rounded-full px-4 py-2 text-xs font-bold ${
-                activeTab === 'daily_menu'
-                  ? 'bg-[#132247] text-white'
-                  : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-brand-navy dark:text-slate-200'
-              }`}
-            >
-              Daily Tiffin ({dailyMenus.length})
-            </button>
-          )}
           {currentShop && isHotelType && (
             <button
               type="button"
               onClick={() => setActiveTab('hotel')}
-              className={`rounded-full px-4 py-2 text-xs font-bold ${
+              className={`shrink-0 rounded-full px-4 py-2.5 text-xs font-bold ${
                 activeTab === 'hotel'
                   ? 'bg-[#132247] text-white'
                   : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-brand-navy dark:text-slate-200'
               }`}
             >
-              Hotel &amp; Tables
+              Tables ({currentShop.tables.length})
             </button>
           )}
           {currentShop && (
             <button
               type="button"
               onClick={() => setActiveTab('analytics')}
-              className={`rounded-full px-4 py-2 text-xs font-bold ${
+              className={`shrink-0 rounded-full px-4 py-2.5 text-xs font-bold ${
                 activeTab === 'analytics'
                   ? 'bg-[#132247] text-white'
                   : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-brand-navy dark:text-slate-200'
               }`}
             >
-              Analytics &amp; Reviews
+              Analytics
             </button>
           )}
           <button
             type="button"
             onClick={() => setActiveTab('register')}
-            className={`rounded-full px-4 py-2 text-xs font-bold ${
+            className={`shrink-0 rounded-full px-4 py-2.5 text-xs font-bold ${
               activeTab === 'register'
                 ? 'bg-brand-orange text-white'
                 : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-brand-navy dark:text-slate-200'
             }`}
           >
-            + Register Hotel / Business
+            + Register Hotel
           </button>
         </div>
 
@@ -624,7 +763,7 @@ export default function BusinessPartnerPortalPage() {
           <select
             value={selectedShopId ?? ''}
             onChange={(e) => setSelectedShopId(e.target.value)}
-            className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold dark:border-slate-700 dark:bg-brand-navy"
+            className="w-full rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold dark:border-slate-700 dark:bg-brand-navy sm:w-auto"
           >
             {shops.map((s) => (
               <option key={s._id} value={s._id}>
@@ -853,6 +992,300 @@ export default function BusinessPartnerPortalPage() {
             </Button>
           </form>
         </Card>
+      ) : activeTab === 'live_desk' ? (
+        <div className="space-y-4">
+          {/* Simple Mobile-Friendly Header & Live Counters */}
+          <div className="rounded-3xl bg-gradient-to-r from-[#132247] to-[#1B2F63] p-4 text-white shadow-md sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-brand-orange">
+                  Simple Live Counter · Auto-Syncs Every 5s
+                </p>
+                <h2 className="mt-0.5 text-lg font-extrabold sm:text-xl">
+                  {currentShop.name} — Table Orders
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={handleManualRefresh}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-2 text-xs font-bold text-white hover:bg-brand-orange"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshingLive ? 'animate-spin' : ''}`} />
+                Refresh
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
+              <button
+                type="button"
+                onClick={() => setRequestStatusFilter(DineInRequestStatus.PENDING_APPROVAL)}
+                className="rounded-2xl bg-amber-500/20 p-3 transition hover:bg-amber-500/30"
+              >
+                <p className="text-2xl font-extrabold tabular-nums text-amber-300">
+                  {dineInCounts.pendingApproval}
+                </p>
+                <p className="text-[11px] font-bold text-amber-100">Pending</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRequestStatusFilter(DineInRequestStatus.APPROVED)}
+                className="rounded-2xl bg-emerald-500/20 p-3 transition hover:bg-emerald-500/30"
+              >
+                <p className="text-2xl font-extrabold tabular-nums text-emerald-300">
+                  {dineInCounts.approved}
+                </p>
+                <p className="text-[11px] font-bold text-emerald-100">Approved</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRequestStatusFilter(DineInRequestStatus.COMPLETED)}
+                className="rounded-2xl bg-white/10 p-3 transition hover:bg-white/20"
+              >
+                <p className="text-2xl font-extrabold tabular-nums text-white">
+                  {dineInCounts.completed}
+                </p>
+                <p className="text-[11px] font-bold text-slate-200">Completed</p>
+              </button>
+            </div>
+          </div>
+
+          {/* Filter Pills */}
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {[
+              { key: 'all', label: `All (${dineInCounts.total})` },
+              {
+                key: DineInRequestStatus.PENDING_APPROVAL,
+                label: `Pending (${dineInCounts.pendingApproval})`,
+              },
+              {
+                key: DineInRequestStatus.APPROVED,
+                label: `Approved (${dineInCounts.approved})`,
+              },
+              {
+                key: DineInRequestStatus.COMPLETED,
+                label: `Completed (${dineInCounts.completed})`,
+              },
+              {
+                key: DineInRequestStatus.REJECTED,
+                label: `Rejected (${dineInCounts.rejected})`,
+              },
+            ].map((pill) => (
+              <button
+                key={pill.key}
+                type="button"
+                onClick={() => setRequestStatusFilter(pill.key)}
+                className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${
+                  requestStatusFilter === pill.key
+                    ? 'bg-[#132247] text-white dark:bg-brand-orange'
+                    : 'border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-brand-navy dark:text-slate-200'
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Customer Walk-In Table Order Cards */}
+          {filteredDineInRequests.length === 0 ? (
+            <Card className="rounded-3xl p-8 text-center">
+              <Clock className="mx-auto h-8 w-8 text-slate-400" />
+              <p className="mt-2 text-base font-bold text-[#132247] dark:text-white">
+                No table order entries here yet
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                When a guest scans or opens your hotel menu and clicks Book, their order appears
+                here immediately for your approval.
+              </p>
+            </Card>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {filteredDineInRequests.map((reqItem) => {
+                const isPending = reqItem.status === DineInRequestStatus.PENDING_APPROVAL;
+                const isApproved = reqItem.status === DineInRequestStatus.APPROVED;
+                const isCompleted = reqItem.status === DineInRequestStatus.COMPLETED;
+                const isRejected = reqItem.status === DineInRequestStatus.REJECTED;
+                const isBusy = busyRequestId === reqItem._id;
+                const timeLabel = new Date(reqItem.createdAt).toLocaleTimeString('en-IN', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                });
+
+                return (
+                  <Card
+                    key={reqItem._id}
+                    className={`rounded-3xl border-2 p-4 sm:p-5 ${
+                      isPending
+                        ? 'border-amber-300 bg-amber-50/40 dark:border-amber-700/70 dark:bg-amber-950/15'
+                        : isApproved
+                          ? 'border-emerald-300 bg-emerald-50/30 dark:border-emerald-800 dark:bg-emerald-950/15'
+                          : 'border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    {/* Card Header: Table #, Ref, Status, Time */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-xl bg-[#132247] px-3 py-1 text-sm font-extrabold text-white dark:bg-brand-orange">
+                          Table {reqItem.tableNumber}
+                        </span>
+                        <span className="text-xs font-bold text-slate-500">
+                          {reqItem.requestRef}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-semibold text-slate-400">
+                          {timeLabel}
+                        </span>
+                        <Badge
+                          tone={
+                            isApproved || isCompleted
+                              ? 'green'
+                              : isPending
+                                ? 'amber'
+                                : 'slate'
+                          }
+                        >
+                          {isPending && 'Pending Approval'}
+                          {isApproved && 'Approved'}
+                          {isCompleted && 'Completed'}
+                          {isRejected && 'Rejected'}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    {/* Customer Name, Phone & Totals */}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3 dark:border-slate-800">
+                      <div>
+                        <p className="text-base font-extrabold text-[#132247] dark:text-white">
+                          {reqItem.customerName}
+                        </p>
+                        {reqItem.customerPhone ? (
+                          <p className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+                            <PhoneCall className="h-3 w-3 text-brand-orange" />
+                            {reqItem.customerPhone}
+                          </p>
+                        ) : (
+                          <p className="text-[11px] text-slate-400">Walk-in Guest (No login)</p>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <p className="text-lg font-extrabold tabular-nums text-brand-orange">
+                          {formatINR(reqItem.totalPaise)}
+                        </p>
+                        <p className="text-xs font-bold text-slate-500">
+                          {reqItem.totalDishCount} {reqItem.totalDishCount === 1 ? 'Dish' : 'Dishes'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Ordered Dishes List */}
+                    <div className="mt-3 space-y-1.5 rounded-2xl bg-white/90 p-3 text-xs dark:bg-slate-900/70">
+                      {reqItem.items.map((dish, idx) => (
+                        <div
+                          key={`${reqItem._id}-item-${idx}`}
+                          className="flex items-center justify-between gap-2"
+                        >
+                          <span className="font-bold text-[#132247] dark:text-slate-200">
+                            {dish.nameSnapshot} ×{dish.quantity}
+                          </span>
+                          <span className="font-semibold tabular-nums text-slate-600 dark:text-slate-300">
+                            {formatINR(dish.lineTotalPaise)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Other Requirements / Special Instructions */}
+                    {reqItem.specialRequirements && (
+                      <div className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                        <strong>Requirement:</strong> {reqItem.specialRequirements}
+                      </div>
+                    )}
+
+                    {/* Rejection Reason Input (when owner clicks Reject) */}
+                    {requestRejectId === reqItem._id && (
+                      <div className="mt-3 flex gap-2">
+                        <input
+                          type="text"
+                          value={requestRejectReason[reqItem._id] ?? ''}
+                          onChange={(e) =>
+                            setRequestRejectReason((prev) => ({
+                              ...prev,
+                              [reqItem._id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Reason (optional, e.g. Dish sold out)"
+                          className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                        />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isBusy}
+                          onClick={() => handleDineInRequestAction(reqItem._id, 'reject')}
+                          className="rounded-xl border-red-300 text-red-600 hover:bg-red-50"
+                        >
+                          Confirm
+                        </Button>
+                      </div>
+                    )}
+
+                    {/* Touch-Friendly Action Buttons */}
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {isPending && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleDineInRequestAction(reqItem._id, 'approve')}
+                            className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            <Check className="h-4 w-4" />
+                            {isBusy ? 'Approving...' : 'Approve'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              setRequestRejectId((prev) =>
+                                prev === reqItem._id ? null : reqItem._id
+                              )
+                            }
+                            className="flex min-h-[44px] items-center justify-center gap-1 rounded-2xl border border-red-200 bg-white px-4 py-2.5 text-xs font-bold text-red-600 transition hover:bg-red-50 dark:border-red-900 dark:bg-slate-900"
+                          >
+                            <XCircle className="h-4 w-4" /> Reject
+                          </button>
+                        </>
+                      )}
+
+                      {isApproved && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleDineInRequestAction(reqItem._id, 'complete')}
+                          className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#132247] px-4 py-2.5 text-sm font-extrabold text-white shadow-md transition hover:bg-brand-orange disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          {isBusy ? 'Completing...' : 'Complete Order'}
+                        </button>
+                      )}
+
+                      {isCompleted && (
+                        <div className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-emerald-100/80 py-2.5 text-xs font-extrabold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                          <CheckCircle2 className="h-4 w-4" /> Order Completed
+                        </div>
+                      )}
+
+                      {isRejected && reqItem.rejectionReason && (
+                        <p className="w-full text-xs font-semibold text-red-600">
+                          Rejected: {reqItem.rejectionReason}
+                        </p>
+                      )}
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
       ) : activeTab === 'bookings' && isHotelType ? (
         <Card className="rounded-3xl">
           <div className="flex items-center justify-between">
@@ -1517,29 +1950,34 @@ export default function BusinessPartnerPortalPage() {
             )}
           </div>
 
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Card
+              onClick={() => setActiveTab('live_desk')}
+              className="flex cursor-pointer items-center justify-between p-5 transition hover:border-brand-orange"
+            >
+              <div>
+                <p className="text-xs font-medium text-slate-500">Pending Table Orders</p>
+                <p className="mt-1 text-2xl font-extrabold tabular-nums text-brand-orange">
+                  {dineInCounts.pendingApproval}
+                </p>
+              </div>
+              <Clock className="h-6 w-6 text-brand-orange" />
+            </Card>
             <Card className="flex items-center justify-between p-5">
               <div>
                 <p className="text-xs font-medium text-slate-500">Pending Bookings</p>
                 <p className="mt-1 text-2xl font-extrabold tabular-nums">{pendingBookingsCount}</p>
               </div>
-              <CalendarDays className="h-6 w-6 text-brand-orange" />
+              <CalendarDays className="h-6 w-6 text-indigo-500" />
             </Card>
             <Card className="flex items-center justify-between p-5">
               <div>
                 <p className="text-xs font-medium text-slate-500">Active Orders</p>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums">{activeOrdersCount}</p>
-              </div>
-              <ShoppingBag className="h-6 w-6 text-emerald-600" />
-            </Card>
-            <Card className="flex items-center justify-between p-5">
-              <div>
-                <p className="text-xs font-medium text-slate-500">Configured Tables</p>
                 <p className="mt-1 text-2xl font-extrabold tabular-nums">
-                  {currentShop.tables.length}
+                  {activeOrdersCount + dineInCounts.approved}
                 </p>
               </div>
-              <Table2 className="h-6 w-6 text-indigo-500" />
+              <ShoppingBag className="h-6 w-6 text-emerald-600" />
             </Card>
             <Card className="flex items-center justify-between p-5">
               <div>
@@ -1549,6 +1987,50 @@ export default function BusinessPartnerPortalPage() {
               <Utensils className="h-6 w-6 text-amber-500" />
             </Card>
           </div>
+
+          <Card className="rounded-3xl">
+            <div className="flex items-center justify-between">
+              <h3 className="font-extrabold text-[#132247] dark:text-white">
+                Recent Walk-In Table Orders ({dineInRequests.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setActiveTab('live_desk')}
+                className="text-xs font-bold text-brand-orange hover:underline"
+              >
+                Open Live Counter →
+              </button>
+            </div>
+            {dineInRequests.length === 0 ? (
+              <p className="mt-3 text-xs text-slate-500">No walk-in table orders yet.</p>
+            ) : (
+              <ul className="mt-3 space-y-2 text-xs">
+                {dineInRequests.slice(0, 5).map((r) => (
+                  <li
+                    key={r._id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 p-2.5 dark:border-slate-800"
+                  >
+                    <span>
+                      <strong>Table {r.tableNumber}</strong> · {r.customerName} ({r.totalDishCount}{' '}
+                      dishes · {formatINR(r.totalPaise)})
+                    </span>
+                    <Badge
+                      tone={
+                        r.status === DineInRequestStatus.APPROVED ||
+                        r.status === DineInRequestStatus.COMPLETED
+                          ? 'green'
+                          : r.status === DineInRequestStatus.PENDING_APPROVAL
+                            ? 'amber'
+                            : 'slate'
+                      }
+                    >
+                      {r.status}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
 
           <div className="grid gap-5 md:grid-cols-2">
             <Card className="rounded-3xl">

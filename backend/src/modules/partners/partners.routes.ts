@@ -6,6 +6,7 @@ import {
   BookingStatus,
   BusinessCategory,
   DietaryType,
+  DineInRequestStatus,
   FulfillmentType,
   OrderStatus,
   ShopVerificationStatus,
@@ -14,6 +15,7 @@ import {
 } from '@mahii/shared';
 import {
   DailyMenuModel,
+  DineInRequestModel,
   DineInSessionModel,
   HotelAnalyticsEventModel,
   HotelBookingModel,
@@ -460,6 +462,166 @@ const dailyMenuSchema = z.object({
   availablePlates: z.coerce.number().int().min(0).max(1000).default(30),
 });
 
+const dineInRequestActionSchema = z.object({
+  action: z.enum(['approve', 'complete', 'reject']),
+  rejectionReason: z.string().trim().max(300).optional(),
+});
+
+/**
+ * GET /api/v1/partners/shops/:shopId/dine-in-requests
+ * Lists all walk-in / table menu booking requests with full customer & dish details.
+ */
+partnersRouter.get('/shops/:shopId/dine-in-requests', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    if (!isDatabaseConnected()) {
+      sendError(res, 503, 'Database unavailable', 'DB_UNAVAILABLE');
+      return;
+    }
+
+    const shop = await ShopModel.findOne({
+      _id: req.params.shopId,
+      ownerUserId: req.auth!.userId,
+      deletedAt: null,
+    });
+    if (!shop) {
+      sendError(res, 404, 'Shop not found for this partner account', 'SHOP_NOT_FOUND');
+      return;
+    }
+
+    const statusParam = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+    const filter: Record<string, unknown> = { shopId: shop._id };
+    if (
+      statusParam &&
+      Object.values(DineInRequestStatus).includes(statusParam as DineInRequestStatus)
+    ) {
+      filter.status = statusParam;
+    }
+
+    const [requests, allForCounts] = await Promise.all([
+      DineInRequestModel.find(filter)
+        .select('-trackingToken')
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .lean(),
+      DineInRequestModel.find({ shopId: shop._id }).select('status').lean(),
+    ]);
+
+    const counts = {
+      pendingApproval: allForCounts.filter(
+        (r) => r.status === DineInRequestStatus.PENDING_APPROVAL
+      ).length,
+      approved: allForCounts.filter((r) => r.status === DineInRequestStatus.APPROVED).length,
+      completed: allForCounts.filter((r) => r.status === DineInRequestStatus.COMPLETED).length,
+      rejected: allForCounts.filter((r) => r.status === DineInRequestStatus.REJECTED).length,
+      total: allForCounts.length,
+    };
+
+    sendSuccess(res, 200, 'Walk-in table requests fetched', { requests, counts });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PATCH /api/v1/partners/shops/:shopId/dine-in-requests/:requestId
+ * Shop owner approves, completes, or rejects a guest table order request.
+ */
+partnersRouter.patch(
+  '/shops/:shopId/dine-in-requests/:requestId',
+  validateBody(dineInRequestActionSchema),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      if (!isDatabaseConnected()) {
+        sendError(res, 503, 'Database unavailable', 'DB_UNAVAILABLE');
+        return;
+      }
+
+      const shop = await ShopModel.findOne({
+        _id: req.params.shopId,
+        ownerUserId: req.auth!.userId,
+        deletedAt: null,
+      });
+      if (!shop) {
+        sendError(res, 404, 'Shop not found for this partner account', 'SHOP_NOT_FOUND');
+        return;
+      }
+
+      const requestDoc = await DineInRequestModel.findOne({
+        _id: req.params.requestId,
+        shopId: shop._id,
+      });
+      if (!requestDoc) {
+        sendError(res, 404, 'Table order request not found', 'REQUEST_NOT_FOUND');
+        return;
+      }
+
+      const body = req.body as z.infer<typeof dineInRequestActionSchema>;
+
+      if (body.action === 'approve') {
+        if (requestDoc.status === DineInRequestStatus.COMPLETED) {
+          sendError(res, 400, 'Completed orders cannot be re-approved', 'INVALID_STATE');
+          return;
+        }
+        if (requestDoc.status === DineInRequestStatus.REJECTED) {
+          sendError(res, 400, 'Rejected orders cannot be approved', 'INVALID_STATE');
+          return;
+        }
+        requestDoc.status = DineInRequestStatus.APPROVED;
+        requestDoc.approvedAt = new Date();
+        await requestDoc.save();
+        const { trackingToken: _omit, ...safe } = requestDoc.toObject();
+        sendSuccess(res, 200, `Table ${requestDoc.tableNumber} order approved!`, {
+          request: safe,
+        });
+        return;
+      }
+
+      if (body.action === 'complete') {
+        if (requestDoc.status === DineInRequestStatus.REJECTED) {
+          sendError(res, 400, 'Rejected orders cannot be completed', 'INVALID_STATE');
+          return;
+        }
+        if (requestDoc.status === DineInRequestStatus.PENDING_APPROVAL) {
+          sendError(
+            res,
+            400,
+            'Please approve the order before marking it complete',
+            'APPROVAL_REQUIRED'
+          );
+          return;
+        }
+        requestDoc.status = DineInRequestStatus.COMPLETED;
+        requestDoc.completedAt = new Date();
+        await requestDoc.save();
+        const { trackingToken: _omit, ...safe } = requestDoc.toObject();
+        sendSuccess(res, 200, `Table ${requestDoc.tableNumber} order marked complete!`, {
+          request: safe,
+        });
+        return;
+      }
+
+      if (body.action === 'reject') {
+        if (requestDoc.status === DineInRequestStatus.COMPLETED) {
+          sendError(res, 400, 'Completed orders cannot be rejected', 'INVALID_STATE');
+          return;
+        }
+        requestDoc.status = DineInRequestStatus.REJECTED;
+        requestDoc.rejectedAt = new Date();
+        requestDoc.rejectionReason =
+          body.rejectionReason || 'Unavailable right now. Please check with the counter.';
+        await requestDoc.save();
+        const { trackingToken: _omit, ...safe } = requestDoc.toObject();
+        sendSuccess(res, 200, `Table ${requestDoc.tableNumber} order rejected`, {
+          request: safe,
+        });
+        return;
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 /**
  * GET /api/v1/partners/shops/:shopId/bookings
  * Lists all bookings and active dine-in sessions for owner's hotel.
@@ -799,31 +961,48 @@ partnersRouter.get('/shops/:shopId/analytics', async (req: AuthenticatedRequest,
       return;
     }
 
-    const [viewEvents, bookings, orders, reviews] = await Promise.all([
+    const [viewEvents, bookings, orders, walkInRequests, reviews] = await Promise.all([
       HotelAnalyticsEventModel.find({ shopId: (shop as any)._id, eventType: 'profile_view' }).lean(),
       HotelBookingModel.find({ shopId: (shop as any)._id }).lean(),
       OrderModel.find({ shopId: (shop as any)._id, orderStatus: { $ne: OrderStatus.CANCELLED } }).lean(),
+      DineInRequestModel.find({
+        shopId: (shop as any)._id,
+        status: { $ne: DineInRequestStatus.REJECTED },
+      }).lean(),
       ReviewModel.find({ shopId: (shop as any)._id, isHidden: false }).sort({ createdAt: -1 }).limit(15).lean(),
     ]);
 
     const totalViews = viewEvents.length;
     const uniqueVisitors = new Set(viewEvents.map((v) => v.visitorHash)).size;
-    const totalBookings = bookings.length;
-    const approvedBookings = bookings.filter((b) =>
-      [BookingStatus.APPROVED, BookingStatus.CHECKED_IN, BookingStatus.COMPLETED].includes(b.status)
-    ).length;
-    const rejectedBookings = bookings.filter((b) => b.status === BookingStatus.REJECTED).length;
-    const completedVisits = bookings.filter((b) => b.status === BookingStatus.COMPLETED).length;
+    const totalBookings = bookings.length + walkInRequests.length;
+    const approvedBookings =
+      bookings.filter((b) =>
+        [BookingStatus.APPROVED, BookingStatus.CHECKED_IN, BookingStatus.COMPLETED].includes(b.status)
+      ).length +
+      walkInRequests.filter((r) =>
+        [DineInRequestStatus.APPROVED, DineInRequestStatus.COMPLETED].includes(r.status)
+      ).length;
+    const rejectedBookings =
+      bookings.filter((b) => b.status === BookingStatus.REJECTED).length +
+      walkInRequests.filter((r) => r.status === DineInRequestStatus.REJECTED).length;
+    const completedVisits =
+      bookings.filter((b) => b.status === BookingStatus.COMPLETED).length +
+      walkInRequests.filter((r) => r.status === DineInRequestStatus.COMPLETED).length;
     const bookingConversionRate =
       totalViews > 0 ? Number(((totalBookings / totalViews) * 100).toFixed(1)) : 0;
 
     const dineInOrdersList = orders.filter((o) => o.orderType === FulfillmentType.DINE_IN);
-    const dineInOrders = dineInOrdersList.length;
-    const dineInRevenuePaise = dineInOrdersList.reduce((sum, o) => sum + (o.totalPaise || 0), 0);
+    const activeWalkInOrders = walkInRequests.filter((r) =>
+      [DineInRequestStatus.APPROVED, DineInRequestStatus.COMPLETED].includes(r.status)
+    );
+    const dineInOrders = dineInOrdersList.length + activeWalkInOrders.length;
+    const dineInRevenuePaise =
+      dineInOrdersList.reduce((sum, o) => sum + (o.totalPaise || 0), 0) +
+      activeWalkInOrders.reduce((sum, r) => sum + (r.totalPaise || 0), 0);
 
-    // Aggregate popular menu items
+    // Aggregate popular menu items across orders & walk-in table orders
     const itemTotals = new Map<string, { name: string; quantity: number; revenuePaise: number }>();
-    for (const ord of orders) {
+    for (const ord of [...orders, ...activeWalkInOrders]) {
       for (const item of ord.items ?? []) {
         const key = String(item.productId);
         const existing = itemTotals.get(key) ?? { name: item.nameSnapshot, quantity: 0, revenuePaise: 0 };

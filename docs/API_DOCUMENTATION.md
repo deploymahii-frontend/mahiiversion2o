@@ -54,3 +54,42 @@ Protected endpoint requiring valid Bearer JWT. Returns current authenticated use
 
 ### `POST /api/v1/auth/otp/request` *(Safe Adapter Interface)*
 Returns `503` when `SMS_PROVIDER` is unconfigured in production, or an explicitly labelled dev-mode response in `development`.
+
+---
+
+## 4. Walk-In Dine-In Table Orders & Owner Approvals
+
+### `POST /api/v1/dine-in-requests` *(Public / Guest-Friendly — No Registration Required)*
+Creates a table food order & approval request for a guest seated at an approved hotel.
+- **Body:** `{ shopId, customerName, customerPhone?, tableNumber, specialRequirements?, items: [{ productId, quantity }] }`
+- **Behavior:** Validates product availability and computes `totalDishCount` & `totalPaise` strictly on the server.
+- **Responses:** `201 Created` with `{ request: { requestRef, trackingToken, status: 'pending_approval', ... }, shop }`.
+
+### `GET /api/v1/dine-in-requests/track/:requestRef?token=<trackingToken>`
+Polls the live owner approval status (`pending_approval` -> `approved` -> `completed` / `rejected`).
+
+### `GET /api/v1/partners/shops/:shopId/dine-in-requests` *(Partner Auth Required)*
+Returns all walk-in customer table order entries and status counts (`pendingApproval`, `approved`, `completed`, `rejected`).
+
+### `PATCH /api/v1/partners/shops/:shopId/dine-in-requests/:requestId` *(Partner Auth Required)*
+- **Body:** `{ action: 'approve' | 'complete' | 'reject', rejectionReason? }`
+- **Behavior:** Transitions `pending_approval` -> `approved` -> `completed` (or `rejected`), immediately reflected on the customer's live tracking screen.
+
+---
+
+## 5. Mahii Moment (Photo Upload, Like & Comment Feed — No Follow)
+
+### `GET /api/v1/moments?limit=20`
+Public endpoint returning newest Mahii Moments for `/moments` and Homepage showcase.
+
+### `POST /api/v1/moments` *(Auth Required)*
+- **Body:** `{ imageUrl, caption, locationTag? }` (`imageUrl` accepts validated JPEG/PNG/WebP base64 data URLs or `https://` URLs).
+
+### `POST /api/v1/moments/:momentId/like` *(Auth Required)*
+Toggles the signed-in user's like on a Mahii Moment.
+
+### `POST /api/v1/moments/:momentId/comments` *(Auth Required)*
+- **Body:** `{ text }` — appends a comment to the Mahii Moment.
+
+### `DELETE /api/v1/moments/:momentId` *(Author or Admin Auth Required)*
+Deletes the user's own Mahii Moment.

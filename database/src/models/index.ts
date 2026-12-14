@@ -6,6 +6,11 @@ export { HotelSettingsModel, type IHotelSettings } from './HotelSettings';
 export { HotelTableModel, type IHotelTable } from './HotelTable';
 export { HotelBookingModel, type IHotelBooking } from './HotelBooking';
 export { DineInSessionModel, type IDineInSession } from './DineInSession';
+export {
+  DineInRequestModel,
+  type IDineInRequest,
+  type IDineInRequestItem,
+} from './DineInRequest';
 export { OrderModel, type IOrder, type IOrderItemSnapshot } from './Order';
 export { ReviewModel, type IReview } from './Review';
 export {
@@ -19,3 +24,4 @@ export {
   DeliveryAssignmentModel,
   type IDeliveryAssignment,
 } from './DeliveryAssignment';
+export { MomentModel, type IMoment, type IMomentComment } from './Moment';

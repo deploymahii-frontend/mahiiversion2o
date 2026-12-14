@@ -52,9 +52,10 @@ export function Navbar() {
         <nav className="hidden items-center gap-1 text-xs font-bold text-slate-600 dark:text-slate-200 lg:flex">
           {[
             { href: '/', label: 'Home' },
-            { href: '/explore', label: 'Explore Food' },
+            { href: '/explore', label: 'Explore' },
+            { href: '/moments', label: 'Mahii Moment' },
             { href: '/about', label: 'About' },
-            { href: '/contact', label: 'Contact' },
+            { href: '/contact', label: 'Contact Us' },
           ].map((item) => (
             <Link
               key={item.href}
@@ -120,10 +121,13 @@ export function Navbar() {
               Home
             </Link>
             <Link href="/explore" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800">
-              Explore Food
+              Explore
+            </Link>
+            <Link href="/moments" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800">
+              Mahii Moment
             </Link>
             <Link href="/about" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800">
-              About MAHII.IN
+              About
             </Link>
             <Link href="/contact" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800">
               Contact Us

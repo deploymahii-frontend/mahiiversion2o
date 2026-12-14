@@ -4,12 +4,12 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Bell,
-  Building2,
-  ChefHat,
+  Camera,
   Clock,
-  Coffee,
-  Cookie,
-  LayoutDashboard,
+  Compass,
+  ExternalLink,
+  Home,
+  Info,
   LogIn,
   LogOut,
   MapPin,
@@ -18,9 +18,7 @@ import {
   Plus,
   Search,
   ShoppingBag,
-  Store,
   Sun,
-  Truck,
   X,
 } from 'lucide-react';
 import { BusinessCategory, DietaryType, formatINR } from '@mahii/shared';
@@ -28,9 +26,11 @@ import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Footer } from '@/components/layout/Footer';
+import { MahiiMomentsFeed } from '@/components/moments/MahiiMomentsFeed';
 import { getDefaultPortalPath, useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { apiFetch } from '@/lib/api';
+import { getHotelMapUrl } from '@/lib/maps';
 import { ScooterBannerIllustration } from './ScooterBannerIllustration';
 
 interface LiveShop {
@@ -40,8 +40,13 @@ interface LiveShop {
   category: BusinessCategory;
   description?: string;
   address: {
+    line1?: string;
     area: string;
     city: string;
+    pincode?: string;
+  };
+  geo?: {
+    coordinates?: [number, number];
   };
   priceTier?: string;
   operatingHoursSummary?: string;
@@ -70,9 +75,6 @@ const CATEGORY_PILLS = [
   { key: 'all', label: 'All', thumb: '/images/indian-thali.jpg' },
   { key: BusinessCategory.HOTEL, label: '1. Hotels', thumb: '/images/biryani-handi.svg' },
   { key: BusinessCategory.MESS, label: '2. Mess & Tiffin', thumb: '/images/indian-thali.jpg' },
-  { key: BusinessCategory.RESTAURANT, label: 'Restaurants', thumb: '/images/biryani-handi.svg' },
-  { key: BusinessCategory.SWEETS, label: '3. Sweets & Bakery', thumb: '/images/indian-sweets.jpg' },
-  { key: BusinessCategory.CAFE, label: 'Cafes', thumb: '/images/masala-dosa.jpg' },
 ];
 
 export function MarketplaceWorkspace({ mode = 'public' }: { mode?: 'public' | 'customer' }) {
@@ -141,62 +143,39 @@ export function MarketplaceWorkspace({ mode = 'public' }: { mode?: 'public' | 'c
         <nav className="mt-6 space-y-1.5">
           <Link
             href={mode === 'customer' ? '/customer' : '/'}
+            onClick={() => setMobileMenuOpen(false)}
             className="flex items-center gap-3 rounded-xl bg-[#132247] px-4 py-2.5 text-sm font-semibold text-white shadow-sm dark:bg-brand-orange"
           >
-            <LayoutDashboard className="h-4 w-4" />
-            <span>{mode === 'customer' ? 'Dashboard' : 'Marketplace'}</span>
+            <Home className="h-4 w-4" />
+            <span>Home</span>
           </Link>
           <Link
-            href="/customer/bookings"
+            href="/explore"
+            onClick={() => setMobileMenuOpen(false)}
             className="flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
           >
-            <Clock className="h-4 w-4" />
-            <span>My Bookings &amp; Dine-in</span>
+            <Compass className="h-4 w-4" />
+            <span>Explore</span>
           </Link>
           <Link
-            href="/hotels"
+            href="/moments"
+            onClick={() => setMobileMenuOpen(false)}
             className="flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
           >
-            <Building2 className="h-4 w-4" />
-            <span>1. Hotels &amp; Dining</span>
-          </Link>
-          <Link
-            href="/mess"
-            className="flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            <ChefHat className="h-4 w-4" />
-            <span>2. Mess &amp; Tiffin</span>
-          </Link>
-          <Link
-            href="/explore?categoryGroup=other_shops"
-            className="flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            <Store className="h-4 w-4" />
-            <span>3. Other Food Shops</span>
-          </Link>
-          <Link
-            href="/partner"
-            className="flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            <Cookie className="h-4 w-4" />
-            <span>Business Portal</span>
-          </Link>
-          <Link
-            href="/delivery"
-            className="flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            <Truck className="h-4 w-4" />
-            <span>4. Delivery Portal</span>
+            <Camera className="h-4 w-4 text-brand-orange" />
+            <span>Mahii Moment</span>
           </Link>
           <Link
             href="/about"
+            onClick={() => setMobileMenuOpen(false)}
             className="flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
           >
-            <Coffee className="h-4 w-4" />
-            <span>About &amp; Founders</span>
+            <Info className="h-4 w-4" />
+            <span>About</span>
           </Link>
           <Link
             href="/contact"
+            onClick={() => setMobileMenuOpen(false)}
             className="flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <MapPin className="h-4 w-4" />
@@ -444,14 +423,23 @@ export function MarketplaceWorkspace({ mode = 'public' }: { mode?: 'public' | 'c
                       </div>
 
                       <div className="mx-auto my-auto text-center">
-                        <p className="text-sm font-extrabold text-[#132247] dark:text-white">
+                        <p className="inline-flex items-center justify-center gap-1 text-sm font-extrabold text-[#132247] dark:text-white">
+                          <MapPin className="h-3.5 w-3.5 text-brand-orange" />
                           {shop.address.area}, {shop.address.city}
                         </p>
-                        {shop.cuisineTypes && shop.cuisineTypes.length > 0 && (
-                          <p className="mt-1 text-xs text-slate-500">
-                            {shop.cuisineTypes.join(' · ')}
+                        {shop.address.line1 && (
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {shop.address.line1}
                           </p>
                         )}
+                        <a
+                          href={getHotelMapUrl(shop)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-brand-orange hover:underline"
+                        >
+                          View Location on Map <ExternalLink className="h-3 w-3" />
+                        </a>
                       </div>
 
                       <div className="mx-auto -mb-6 z-10 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-[11px] font-bold text-[#132247] shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white">
@@ -480,7 +468,9 @@ export function MarketplaceWorkspace({ mode = 'public' }: { mode?: 'public' | 'c
                           }
                           className="rounded-full bg-brand-orange px-3.5 py-1 text-xs font-bold text-white hover:bg-brand-orangeHover"
                         >
-                          View Details
+                          {shop.category === BusinessCategory.HOTEL
+                            ? 'View Menu & Order'
+                            : 'View Details'}
                         </Link>
                       </div>
                     </div>
@@ -537,6 +527,11 @@ export function MarketplaceWorkspace({ mode = 'public' }: { mode?: 'public' | 'c
               )}
             </div>
           )}
+
+          {/* Mahii Moment Instagram-style Feed on Home Page */}
+          <div className="mt-10 border-t border-slate-200/80 pt-8 dark:border-slate-800">
+            <MahiiMomentsFeed variant="home" />
+          </div>
         </main>
 
         {/* Right Profile & Bag Column */}
